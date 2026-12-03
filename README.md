@@ -123,7 +123,7 @@ Every film is directed, drawn, scored and mixed by the agent writing code: 🎨 
 
 - A film takes an agent about 30–60 minutes and a fair amount of tokens.
 - You need Node 20+, ffmpeg 7+ and Python 3.11+ (or [uv](https://docs.astral.sh/uv/)); the agent installs the rest. Ubuntu 24.04 ships ffmpeg 6.1, which is too old: use a [static build](https://johnvansickle.com/ffmpeg/).
-- Three styles draw their characters with an image generator you bring (Manga Panels, Text Flash Cuts, Comic History Cartoon; marked ✦ in [the style list](styles/README.md)): the [Codex CLI](https://github.com/openai/codex) signed in to an account that can generate images, or another image tool you have. Without one, those three can't start; every other style works without it.
+- Three styles draw their characters with an image generator you bring (Manga Panels, Text Flash Cuts, Comic History Cartoon; marked ✦ in [the style list](styles/README.md)): the [Codex CLI](https://github.com/openai/codex) signed in to an account that can generate images, Volcengine Ark (`ARK_API_KEY` and `LEMO_IMAGE_PROVIDER=ark`), or another image tool you have. Without one, those three can't start; every other style works without it.
 - Default output 1920×1080 at 24 fps (some styles set their own frame rate, such as 30 fps); other sizes on request.
 
 ## Make a style your own

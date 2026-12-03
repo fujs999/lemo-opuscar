@@ -44,16 +44,31 @@ Name the style in English or Chinese, or by its folder; the [style index](styles
 
 ### Install
 
-**The skill (recommended).** In your terminal:
+**The skill (recommended).** Same skill, three installers. In your terminal:
+
+Claude Code:
 
 ```sh
 claude plugin marketplace add lemomo-ai/lemo-opuscar
 claude plugin install lemo-opuscar@lemolab
 ```
 
-Then use it from any folder. On first use it downloads the guides, tools and style prompts to `~/lemo-opuscar`, shared by all your films; each film's project, from source to finished video, goes in the folder you started from. For other agents, copy [`plugin/skills/lemo-opuscar/`](plugin/skills/lemo-opuscar/) into their skills folder.
+Codex:
 
-**Or clone the repo.** Films go into `films/<name>/` inside it.
+```sh
+codex plugin marketplace add lemomo-ai/lemo-opuscar
+codex plugin add lemo-opuscar@lemolab
+```
+
+Antigravity:
+
+```sh
+agy plugin install https://github.com/lemomo-ai/lemo-opuscar/tree/main/plugin
+```
+
+Then use it from any folder. On first use it downloads the guides, tools and style prompts to `~/lemo-opuscar`, shared by all your films; each film's project, from source to finished video, goes in the folder you started from. An agent with no plugin installer can still copy [`plugin/skills/lemo-opuscar/`](plugin/skills/lemo-opuscar/) into its skills folder.
+
+**Or clone the repo.** Films go into `films/<name>/` inside it. Codex reads `.agents/plugins/marketplace.json` from this folder; Antigravity reads `.agents/plugins/lemo-opuscar`.
 
 ```sh
 git clone https://github.com/lemomo-ai/lemo-opuscar.git
@@ -63,10 +78,12 @@ claude
 
 ### Update or uninstall
 
-Update, then restart Claude Code (the library in `~/lemo-opuscar` updates itself on the next film):
+Update, then restart the agent (the library in `~/lemo-opuscar` updates itself on the next film):
 
 ```sh
 claude plugin marketplace update lemolab && claude plugin update lemo-opuscar@lemolab
+codex plugin marketplace upgrade lemolab
+agy plugin install https://github.com/lemomo-ai/lemo-opuscar/tree/main/plugin
 ```
 
 To have it update by itself: in Claude Code, type `/plugin`, open **Marketplaces**, pick **lemolab** and choose **Enable auto-update** (third-party marketplaces such as lemolab don't update automatically until you turn this on).
@@ -79,7 +96,10 @@ Uninstall, then delete `~/lemo-opuscar`:
 
 ```sh
 claude plugin uninstall lemo-opuscar@lemolab
+codex plugin marketplace remove lemolab
 ```
+
+Antigravity: turn the plugin off from its page in Customizations, or remove `~/.gemini/config/plugins/lemo-opuscar`.
 
 Your own styles in `~/lemo-my-styles/` stay through updates and uninstalls; delete that folder yourself if you don't want them. If a step stays stuck, [open an issue](https://github.com/lemomo-ai/lemo-opuscar/issues).
 

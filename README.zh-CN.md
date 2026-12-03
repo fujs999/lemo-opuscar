@@ -42,16 +42,31 @@
 
 ### 安装
 
-**装成 skill（推荐）。** 在终端里：
+**装成 skill（推荐）。** 同一份 skill，三条安装命令。在终端里：
+
+Claude Code：
 
 ```sh
 claude plugin marketplace add lemomo-ai/lemo-opuscar
 claude plugin install lemo-opuscar@lemolab
 ```
 
-之后在任何目录都能用。第一次使用时，它会把指南、工具和风格提示词下载到 `~/lemo-opuscar`，所有片子共用这一份；每支片子的工程，从源码到成片，都放在你发起时所在的文件夹里。其他 agent 可以把 [`plugin/skills/lemo-opuscar/`](plugin/skills/lemo-opuscar/) 复制到它们的 skills 目录。
+Codex：
 
-**或者 clone 仓库。** 片子做到仓库里的 `films/<名字>/`。
+```sh
+codex plugin marketplace add lemomo-ai/lemo-opuscar
+codex plugin add lemo-opuscar@lemolab
+```
+
+Antigravity：
+
+```sh
+agy plugin install https://github.com/lemomo-ai/lemo-opuscar/tree/main/plugin
+```
+
+之后在任何目录都能用。第一次使用时，它会把指南、工具和风格提示词下载到 `~/lemo-opuscar`，所有片子共用这一份；每支片子的工程，从源码到成片，都放在你发起时所在的文件夹里。没有插件安装命令的 agent，仍可以把 [`plugin/skills/lemo-opuscar/`](plugin/skills/lemo-opuscar/) 复制到它们的 skills 目录。
+
+**或者 clone 仓库。** 片子做到仓库里的 `films/<名字>/`。Codex 读本目录的 `.agents/plugins/marketplace.json`；Antigravity 读 `.agents/plugins/lemo-opuscar`。
 
 ```sh
 git clone https://github.com/lemomo-ai/lemo-opuscar.git
@@ -61,10 +76,12 @@ claude
 
 ### 更新和卸载
 
-更新，然后重启 Claude Code（`~/lemo-opuscar` 里的库会在下一次做片时自动更新）：
+更新，然后重启 agent（`~/lemo-opuscar` 里的库会在下一次做片时自动更新）：
 
 ```sh
 claude plugin marketplace update lemolab && claude plugin update lemo-opuscar@lemolab
+codex plugin marketplace upgrade lemolab
+agy plugin install https://github.com/lemomo-ai/lemo-opuscar/tree/main/plugin
 ```
 
 想让它自动更新：在 Claude Code 里输入 `/plugin`，进 **Marketplaces**，选 **lemolab**，点 **Enable auto-update**（lemolab 这类第三方 marketplace 默认不自动更新，要自己打开）。
@@ -77,7 +94,10 @@ claude plugin marketplace update lemolab && claude plugin update lemo-opuscar@le
 
 ```sh
 claude plugin uninstall lemo-opuscar@lemolab
+codex plugin marketplace remove lemolab
 ```
+
+Antigravity：在 Customizations 里关掉这个插件，或删掉 `~/.gemini/config/plugins/lemo-opuscar`。
 
 你自己的风格存在 `~/lemo-my-styles/`，更新和卸载都不会删；不要了就自己删掉这个文件夹。一直卡住就[提个 issue](https://github.com/lemomo-ai/lemo-opuscar/issues)。
 

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lemo-opuscar",
+  "displayName": "Lemo-Opuscar",
+  "version": "1.0.0",
+  "description": "Make a film in one of the library's code-rendered styles: your agent directs, draws, scores and mixes it.",
+  "suggestedPrompts": [
+    "Make a 30-second impasto oil painting film about my orange cat waiting on the windowsill",
+    "Make a 40-second LiDAR Survey film about the old quarry behind our town, from public laser-scan data",
+    "Show me the film styles and help me pick one"
+  ],
+  "author": {
+    "name": "Lemomo",
+    "url": "https://github.com/lemomo-ai"
+  },
+  "homepage": "https://lemomo-ai.github.io/lemo-opuscar/",
+  "repository": "https://github.com/lemomo-ai/lemo-opuscar",
+  "license": "MIT AND CC-BY-NC-4.0",
+  "keywords": ["film", "animation", "video", "style"]
+}

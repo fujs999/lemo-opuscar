@@ -1,0 +1,20 @@
+{
+  "name": "lemolab",
+  "interface": {
+    "displayName": "LemoLab"
+  },
+  "plugins": [
+    {
+      "name": "lemo-opuscar",
+      "source": {
+        "source": "local",
+        "path": "./plugin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Creativity"
+    }
+  ]
+}

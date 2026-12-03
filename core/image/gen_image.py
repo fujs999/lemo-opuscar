@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Generate one image with the Codex CLI's built-in image tool (image_gen), for the styles that draw with an image generator.
+"""Generate one image for the styles that draw with an image generator.
 
-The library has no image model of its own. This script drives the user's Codex CLI, signed in to an account that can
-generate images. A user with another image tool (an API, a web app, their own drawings) makes the images there from
-the same prompts and saves them under the names the style's scripts expect; see core/README.md, "Image generation".
+The library has no image model of its own. Two backends:
 
-  gen_image.py --check
-      Is the Codex CLI installed and signed in? Exit 0 if so, 4 if not. A film that needs images starts only after
-      this passes or the user has said which other tool they will use. The first real image confirms that the account
-      can generate images.
-  gen_image.py "<prompt>" [--aspect 16:9] [--ref <image> ...] [--edit] [--out <dir>] [--name <base>]
-               [--reasoning low] [--retries 1] [--timeout 480]
+- codex (default): the user's Codex CLI, signed in to an account that can generate images.
+- ark: Volcengine Ark image generation (Seedream), with ARK_API_KEY set. Select it with --provider ark or
+  LEMO_IMAGE_PROVIDER=ark, so the style scripts that call this file keep working.
+
+A user with another image tool (an API, a web app, their own drawings) makes the images there from the same prompts
+and saves them under the names the style's scripts expect; see core/README.md, "Image generation".
+
+  gen_image.py --check [--provider codex|ark]
+      Codex: is the CLI installed and signed in? Ark: is ARK_API_KEY set? Exit 0 if so, 4 if not. A film that needs
+      images starts only after this passes or the user has said which other tool they will use. The first real image
+      confirms that the account can generate images.
+  gen_image.py "<prompt>" [--provider codex|ark] [--aspect 16:9] [--ref <image> ...] [--edit] [--out <dir>]
+               [--name <base>] [--reasoning low] [--retries 1] [--timeout 480] [--model <id>]
       Saves <out>/<name>_<date-time>.png and prints its path.
 
 What it does:
@@ -28,7 +33,7 @@ References:
   described in the prompt, never taken from a reference.
 - --edit changes an existing image: the first --ref is the image to edit, the others are references.
 
-Exit codes: 0 ok · 2 no image · 3 wrong aspect after the retries · 4 setup problem (no codex, not signed in, bad argument).
+Exit codes: 0 ok · 2 no image · 3 wrong aspect after the retries · 4 setup problem (no codex, not signed in, no Ark key, bad argument).
 """
 import argparse
 import base64
@@ -40,6 +45,8 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from shutil import which
 
 ONCE = ("Call image_gen exactly once. When it succeeds, reply DONE. When it fails, print the tool's error verbatim "
@@ -65,6 +72,21 @@ NO_CODEX = ("✗ codex not found: the Codex CLI is not installed here (or not on
             "images (`codex login`) and runs `gen_image.py --check` again. " + OTHER_TOOL)
 NOT_SIGNED_IN = ("✗ {ver} is installed but not signed in. The user runs `codex login` (an account that can generate "
                  "images), then `gen_image.py --check` again. " + OTHER_TOOL)
+ARK_BASE_DEFAULT = "https://ark.cn-beijing.volces.com/api/v3"
+ARK_MODEL_DEFAULT = "doubao-seedream-5-5-261028"
+# Seedream 5.5 2K presets. An aspect within 0.5% of one of these uses that size; anything else is computed.
+ARK_PRESETS = (
+    (1 / 1, "2048x2048"),
+    (4 / 3, "2368x1776"),
+    (3 / 4, "1776x2368"),
+    (16 / 9, "2816x1584"),
+    (9 / 16, "1584x2816"),
+    (3 / 2, "2496x1664"),
+    (2 / 3, "1664x2496"),
+    (21 / 9, "3136x1344"),
+)
+ARK_AREA = 2816 * 1584
+ARK_PIXELS = (921600, 8294400)
 
 
 class Parser(argparse.ArgumentParser):
@@ -80,7 +102,32 @@ def codex_home():
     return os.environ.get("CODEX_HOME", os.path.expanduser("~/.codex"))
 
 
-def check():
+def provider_name(name):
+    name = (name or os.environ.get("LEMO_IMAGE_PROVIDER") or "codex").strip().lower()
+    if name not in ("codex", "ark"):
+        print(f"--provider is codex or ark; got {name}", file=sys.stderr)
+        sys.exit(4)
+    return name
+
+
+def ark_settings(model):
+    key = os.environ.get("ARK_API_KEY", "").strip()
+    base = (os.environ.get("ARK_BASE_URL") or ARK_BASE_DEFAULT).rstrip("/")
+    model = (model or os.environ.get("ARK_IMAGE_MODEL") or ARK_MODEL_DEFAULT).strip()
+    return key, base, model
+
+
+def check(provider, model):
+    if provider == "ark":
+        key, base, model = ark_settings(model)
+        if not key:
+            print("✗ ARK_API_KEY is not set. Create a key in the Volcengine Ark console, export ARK_API_KEY, "
+                  "and run gen_image.py --check --provider ark again. "
+                  f"Model: {model}. Base: {base}.", file=sys.stderr)
+            return 4
+        print(f"✓ Ark API key is set. Model {model}. Base {base}. "
+              "The first image confirms the account can generate images.")
+        return 0
     if which("codex") is None:
         print(NO_CODEX, file=sys.stderr)
         return 4
@@ -91,6 +138,123 @@ def check():
         return 4
     print(f"✓ {ver}, signed in. The first image confirms the account can generate images.")
     return 0
+
+
+def ark_size(want):
+    """A Seedream size string for this width/height ratio. None means let the model pick 2K."""
+    if want is None:
+        return "2K"
+    for ratio, size in ARK_PRESETS:
+        if abs(ratio / want - 1) <= 0.005:
+            return size
+    lo, hi = ARK_PIXELS
+    w = (ARK_AREA * want) ** 0.5
+    h = w / want
+    for _ in range(6):
+        pw = max(16, int(round(w / 16.0)) * 16)
+        ph = max(16, int(round(h / 16.0)) * 16)
+        prod = pw * ph
+        ratio = pw / ph
+        if lo <= prod <= hi and 1 / 16 <= ratio <= 16:
+            return f"{pw}x{ph}"
+        prod = min(max(prod, lo), hi)
+        scale = (prod / (pw * ph)) ** 0.5
+        w, h = w * scale, h * scale
+    return "2K"
+
+
+def data_uri(path):
+    ext = os.path.splitext(path)[1].lower()
+    mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "image/png")
+    with open(path, "rb") as f:
+        return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
+
+
+def as_png(data):
+    """PNG bytes. A JPEG result is re-encoded when Pillow is installed, because callers look for .png."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return data
+    if data[:2] != b"\xff\xd8":
+        return data
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        return buf.getvalue()
+    except Exception:
+        return data
+
+
+def ark_error_text(body):
+    try:
+        err = json.loads(body).get("error") or {}
+        return err.get("message") or body
+    except (json.JSONDecodeError, AttributeError):
+        return body
+
+
+def ark_once(prompt, refs, edit, aspect, want, model, timeout):
+    """One Ark request. Returns (png bytes or None, a short error)."""
+    key, base, model = ark_settings(model)
+    if not key:
+        return None, "ARK_API_KEY is not set"
+    images = [data_uri(r) for r in refs]
+    if edit:
+        text = ("Edit the first reference image as described. Keep everything not mentioned exactly as it is. "
+                "Further images are references for the change; do not copy their layout.\n\n")
+    else:
+        text = ("Create one image. A reference image is only for what the prompt says it is for "
+                "(a character, a product, or a drawing style); do not copy its composition.\n\n")
+    if aspect:
+        text += ASPECT_LINE.format(aspect=aspect)
+    text += prompt
+    body = {
+        "model": model,
+        "prompt": text,
+        "size": ark_size(want),
+        "response_format": "b64_json",
+        "watermark": False,
+    }
+    if "seedream-4" in model:
+        body["sequential_image_generation"] = "disabled"
+    else:
+        body["output_format"] = "png"
+    if len(images) == 1:
+        body["image"] = images[0]
+    elif images:
+        body["image"] = images
+    req = urllib.request.Request(
+        base + "/images/generations",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        return None, f"Ark HTTP {e.code}: {ark_error_text(e.read().decode(errors='replace'))[:800]}"
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as e:
+        return None, f"Ark request failed: {e}"
+    item = (payload.get("data") or [None])[0] or {}
+    if item.get("error"):
+        return None, str(item["error"])[:800]
+    raw = item.get("b64_json")
+    if raw:
+        try:
+            return as_png(base64.b64decode(raw)), ""
+        except (ValueError, TypeError) as e:
+            return None, f"Ark returned image data that is not base64: {e}"
+    url = item.get("url")
+    if not url:
+        return None, "Ark returned no image"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return as_png(resp.read()), ""
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return None, f"Ark image URL failed: {e}"
 
 
 def md5(path):
@@ -216,9 +380,11 @@ def run_once(cmd, prompt, token, logpath, timeout):
 
 
 def main():
-    ap = Parser(description="Generate one image with the Codex CLI (see the docstring).")
+    ap = Parser(description="Generate one image with Codex or Volcengine Ark (see the docstring).")
     ap.add_argument("prompt", nargs="?")
-    ap.add_argument("--check", action="store_true", help="is the Codex CLI installed and signed in?")
+    ap.add_argument("--check", action="store_true", help="is the selected image backend ready?")
+    ap.add_argument("--provider", help="codex (default) or ark (Volcengine Ark). Or set LEMO_IMAGE_PROVIDER")
+    ap.add_argument("--model", help=f"Ark model or endpoint id (default {ARK_MODEL_DEFAULT}, or ARK_IMAGE_MODEL)")
     ap.add_argument("--aspect", help="width:height, e.g. 16:9, 2.35:1, 1:1; stated in the prompt and checked")
     ap.add_argument("--ref", action="append", default=[], help="reference image (repeatable)")
     ap.add_argument("--edit", action="store_true", help="edit the first --ref; the others are references")
@@ -228,15 +394,25 @@ def main():
     ap.add_argument("--retries", type=int, default=1)
     ap.add_argument("--timeout", type=int, default=480, help="seconds per attempt")
     a = ap.parse_args()
+    provider = provider_name(a.provider)
 
     if a.check:
-        return check()
+        return check(provider, a.model)
     if not a.prompt:
         ap.error("a prompt is needed (or --check)")
-    if which("codex") is None:
+    if provider == "codex" and which("codex") is None:
         print(NO_CODEX, file=sys.stderr)
         return 4
+    if provider == "ark" and not ark_settings(a.model)[0]:
+        print("✗ ARK_API_KEY is not set", file=sys.stderr)
+        return 4
+    if provider == "ark" and len(a.ref) > 10:
+        print("Ark accepts at most 10 reference images", file=sys.stderr)
+        return 4
     want = parse_aspect(a.aspect) if a.aspect else None
+    if provider == "ark" and want is not None and not (1 / 16 <= want <= 16):
+        print("--aspect is outside the Ark range 1:16 to 16:1", file=sys.stderr)
+        return 4
     refs = [os.path.abspath(r) for r in a.ref]
     for r in refs:
         if not os.path.isfile(r):
@@ -258,7 +434,10 @@ def main():
     for attempt in range(a.retries + 1):
         token = f"RUN-{os.getpid()}-{int(time.time() * 1000)}"
         prompt = head + a.prompt + f"\n\n(job {token}; ignore this line)"
-        data, tail = run_once(cmd, prompt, token, target + ".log", a.timeout)
+        if provider == "ark":
+            data, tail = ark_once(a.prompt, refs, a.edit, a.aspect, want, a.model, a.timeout)
+        else:
+            data, tail = run_once(cmd, prompt, token, target + ".log", a.timeout)
         if data and len(data) >= MIN_BYTES:
             with open(target, "wb") as f:
                 f.write(data)
@@ -279,10 +458,12 @@ def main():
             time.sleep(4 * (attempt + 1))
 
     if wrong and os.path.isfile(wrong):
+        who = "Ark" if provider == "ark" else "Codex"
         print(f"still the wrong aspect after the retries; the image is kept at {wrong} (crop it, or change the prompt).\n"
-              f"End of Codex's output:\n{last}", file=sys.stderr)
+              f"End of {who}'s output:\n{last}", file=sys.stderr)
         return 3
-    print(f"no image from Codex. End of its output:\n{last}", file=sys.stderr)
+    who = "Ark" if provider == "ark" else "Codex"
+    print(f"no image from {who}. End of its output:\n{last}", file=sys.stderr)
     return 2
 
 

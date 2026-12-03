@@ -71,10 +71,11 @@ The styles marked ✦ in the style list (`"needs": ["image-generation"]` in thei
 
 | Command | What it does |
 |---|---|
-| `python3 core/image/gen_image.py --check` | is the Codex CLI installed and signed in? Exit 0 if so, 4 if not, with a different message for "not installed" and "not signed in". The first real image confirms that the account can generate images |
-| `python3 core/image/gen_image.py "<prompt>" --aspect 16:9 --out "<project>/gen" --name <base> [--ref <image> …] [--edit]` | one image through `codex exec` (read-only sandbox, its built-in `image_gen`) → `<project>/gen/<base>_<date-time>.png`, path printed. `--ref` attaches a reference sheet (repeatable); `--edit` changes the first `--ref` and keeps the rest of it. A wrong aspect is retried, then kept as `…_wrongaspect.png`. Exit 2 no image, 3 wrong aspect, 4 setup (no Codex, a missing reference, a bad argument) |
+| `python3 core/image/gen_image.py --check [--provider codex or ark]` | Codex: is the CLI installed and signed in? Ark: is `ARK_API_KEY` set? Exit 0 if so, 4 if not. The first real image confirms that the account can generate images |
+| `python3 core/image/gen_image.py "<prompt>" --aspect 16:9 --out "<project>/gen" --name <base> [--ref <image> …] [--edit] [--provider codex or ark]` | one image → `<project>/gen/<base>_<date-time>.png`, path printed. Default provider is Codex (`codex exec`, read-only sandbox, its built-in `image_gen`). `--provider ark` calls Volcengine Ark `POST /images/generations` (Seedream). `--ref` attaches a reference sheet (repeatable; Ark allows 10); `--edit` changes the first `--ref` and keeps the rest of it. A wrong aspect is retried, then kept as `…_wrongaspect.png`. Exit 2 no image, 3 wrong aspect, 4 setup (no Codex, not signed in, no Ark key, a missing reference, a bad argument) |
 
 - **Codex CLI**: installed, and signed in (`codex login`) to an account that can generate images. A failed generation prints Codex's own error (no credits, no access).
+- **Volcengine Ark**: `ARK_API_KEY` from the Ark console. Default model `doubao-seedream-5-5-261028` (`ARK_IMAGE_MODEL` or `--model`, a model id or an endpoint id). Default base `https://ark.cn-beijing.volces.com/api/v3` (`ARK_BASE_URL`). `LEMO_IMAGE_PROVIDER=ark` selects it for every call, including the style scripts that do not pass `--provider`. The request asks for one PNG, no watermark, and a pixel size matched to `--aspect`. The account must have that model enabled.
 - **Another image tool** (an image API or app, or the user's own drawings): the style's `STYLE.md` gives the prompts, sizes and file names; the user makes the images there and saves them under those names.
 - **Neither**: a film in that style cannot start. Say so in the brief and offer other styles that fit the topic; never draw stand-in characters in code.
 - Prompts and reference images go to the image service the user chose. Before generating, tell the user how many images and of what.
@@ -84,6 +85,10 @@ The styles marked ✦ in the style list (`"needs": ["image-generation"]` in thei
 | Variable | Meaning |
 |---|---|
 | `LEMO_OPUSCAR_HOME` | where `setup.sh` keeps the library (default `~/lemo-opuscar`) |
+| `LEMO_IMAGE_PROVIDER` | `gen_image.py` backend: `codex` (default) or `ark` |
+| `ARK_API_KEY` | Volcengine Ark key for `--provider ark` |
+| `ARK_IMAGE_MODEL` | Ark model or endpoint id (default `doubao-seedream-5-5-261028`) |
+| `ARK_BASE_URL` | Ark API base (default `https://ark.cn-beijing.volces.com/api/v3`) |
 | `PLAYWRIGHT_CHROME` | a Chrome / headless-shell executable instead of Playwright's |
 | `LEMO_ANGLE` | WebGL backend (default `metal` on macOS; `default` passes none). A virtualised adapter (most cloud VMs and CI runners) creates the demo's context and then drops it, so WebGL styles draw nothing: `LEMO_ANGLE=swiftshader` asks for software rendering up front and renders them, slowly |
 | `RENDER_SLOTS` | optional; limits concurrent full renders across processes |
